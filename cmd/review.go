@@ -1,23 +1,30 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"os"
 
+	"archreview/internal/ai"
 	"archreview/internal/filter"
 	"archreview/internal/git"
 
 	"github.com/spf13/cobra"
 )
 
+// modelFlag holds the --model flag value.
+var modelFlag string
+
 var reviewCmd = &cobra.Command{
 	Use:   "review",
-	Short: "Extract staged changes and print the sanitized diff",
-	Long: `The review command runs the full Day 1 pipeline:
+	Short: "Review staged changes for architectural issues using AI",
+	Long: `The review command runs the full ArchReview pipeline:
   1. Verifies the current directory is a valid Git repository.
   2. Extracts all staged changes via 'git diff --cached'.
   3. Strips noise (lockfiles, vendored deps, generated code).
-  4. Prints the clean diff to stdout, ready for further analysis.`,
+  4. Chunks the diff if it exceeds optimal token limits.
+  5. Sends each chunk to the Gemini API for architectural review.
+  6. Prints the AI's structured feedback to stdout.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		// Step 1 — ensure we are inside a git repository.
 		if err := git.CheckRepo(); err != nil {
@@ -47,7 +54,29 @@ var reviewCmd = &cobra.Command{
 			os.Exit(0)
 		}
 
-		// Step 4 — print.
-		fmt.Print(clean)
+		// Step 4 — initialize the AI client.
+		ctx := context.Background()
+		client, err := ai.NewClient(ctx, modelFlag)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "❌  AI client initialization failed:", err)
+			os.Exit(1)
+		}
+
+		// Step 5 — send the diff for review.
+		fmt.Println("🔍  Analyzing staged changes with", modelFlag, "...")
+		fmt.Println()
+
+		review, err := client.ReviewCode(ctx, clean)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "❌  AI review failed:", err)
+			os.Exit(1)
+		}
+
+		// Step 6 — print the response.
+		fmt.Println(review)
 	},
+}
+
+func init() {
+	reviewCmd.Flags().StringVar(&modelFlag, "model", "gemini-2.0-flash", "Gemini model to use (e.g. gemini-2.0-flash, gemini-2.5-pro)")
 }

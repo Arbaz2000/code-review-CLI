@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/joho/godotenv"
 	"github.com/spf13/cobra"
 )
 
@@ -26,5 +27,9 @@ func Execute() {
 }
 
 func init() {
+	// Load .env file if present — silently ignore if missing so the CLI
+	// still works when env vars are exported directly.
+	_ = godotenv.Load()
+
 	rootCmd.AddCommand(reviewCmd)
 }
